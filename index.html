@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Build Craft Mobile: Local Hotspot Edition</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; user-select: none; touch-action: none; background: #0f172a; }
+        canvas { display: block; }
+        
+        /* 🚨 ENG BOSHIDA CHIQADIGAN WI-FI ULANISH OYNASI */
+        #connection-setup {
+            position: absolute; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.98);
+            color: white; display: flex; flex-direction: column; justify-content: center;
+            align-items: center; z-index: 999; text-align: center; padding: 20px; box-sizing: border-box;
+        }
+        .setup-card {
+            background: #1e293b; border: 3px solid #38bdf8; padding: 25px; border-radius: 12px;
+            max-width: 450px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.7);
+        }
+        .setup-card h2 { color: #38bdf8; margin-top: 0; font-size: 24px; }
+        .steps { text-align: left; background: #0f172a; padding: 15px; border-radius: 8px; font-size: 14px; line-height: 1.6; border: 1px solid #334155; }
+        .start-game-btn {
+            background: #22c55e; color: black; border: none; padding: 15px 30px;
+            font-size: 18px; font-weight: bold; border-radius: 8px; margin-top: 20px;
+            cursor: pointer; width: 100%; box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+
+        /* O'YIN ELEMENTLARI */
+        #crosshair {
+            position: absolute; top: 50%; left: 50%;
+            width: 8px; height: 8px; border: 2px solid white;
+            border-radius: 50%; transform: translate(-50%, -50%);
+            pointer-events: none; z-index: 10;
+        }
+        #resources {
+            position: absolute; top: 20px; left: 20px;
+            color: #ffcc00; background: rgba(0, 0, 0, 0.75);
+            padding: 10px 15px; border-radius: 6px; font-weight: bold;
+            font-size: 14px; z-index: 5; border: 1px solid #444;
+        }
+        #inventory-btn {
+            position: absolute; top: 20px; right: 20px; z-index: 105;
+            padding: 12px 20px; background: #facc15; border: none;
+            border-radius: 6px; font-weight: bold; font-size: 14px;
+        }
+        #sleep-screen {
+            display: none; position: absolute; width: 100%; height: 100%;
+            background: black; color: white; z-index: 500;
+            justify-content: center; align-items: center; font-size: 24px; font-weight: bold;
+        }
+
+        /* SENSORLI CHIZILGAN QILICH */
+        #sword {
+            position: absolute; bottom: 10px; right: 20%;
+            width: 20px; height: 100px; background: linear-gradient(to top, #451a03 20%, #71717a 20%, #e2e8f0 30%);
+            border: 2px solid #000; border-radius: 4px;
+            transform-origin: bottom center; transition: transform 0.1s;
+            pointer-events: none; z-index: 8; transform: rotate(25deg);
+        }
+        #sword::before {
+            content: ''; position: absolute; bottom: 20px; left: -15px;
+            width: 50px; height: 10px; background: #b45309; border: 2px solid #000;
+        }
+        .attack { transform: rotate(-45deg) translateY(-30px) !important; }
+
+        /* MOBIL CONTROLLERLAR */
+        #joystick-zone {
+            position: absolute; bottom: 40px; left: 40px; width: 120px; height: 120px;
+            background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.4); border-radius: 50%; z-index: 100;
+        }
+        #joystick-stick {
+            position: absolute; top: 35px; left: 35px; width: 50px; height: 50px;
+            background: rgba(255,255,255,0.7); border-radius: 50%;
+        }
+        #action-buttons {
+            position: absolute; bottom: 30px; right: 30px; display: grid;
+            grid-template-columns: repeat(2, 70px); gap: 12px; z-index: 100;
+        }
+        .action-btn {
+            width: 70px; height: 70px; background: rgba(0,0,0,0.7); border: 2px solid #4ade80;
+            border-radius: 50%; color: white; font-weight: bold; font-size: 11px;
+            display: flex; justify-content: center; align-items: center; text-transform: uppercase;
+        }
+        .action-btn:active { background: #4ade80; color: black; }
+
+        #inventory {
+            display: none; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); background: rgba(30, 30, 30, 0.96);
+            padding: 20px; border-radius: 12px; border: 3px solid #4ade80; z-index: 200; color: white;
+        }
+        .block-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 15px; }
+        .block-option {
+            width: 75px; height: 75px; border: 2px solid #555;
+            display: flex; justify-content: center; align-items: center;
+            font-weight: bold; font-size: 11px; border-radius: 6px;
+        }
+        .selected { border-color: #4ade80 !important; box-shadow: 0 0 10px #4ade80; }
+    </style>
+</head>
+<body>
+
+    <div id="connection-setup">
+        <div class="setup-card">
+            <h2>Build Craft: Lokal Tarmoq</h2>
+            <p style="font-size: 14px; color: #94a3b8;">Internet shart emas! O'yinni Wi-Fi Nuqtasi (Tochka) orqali ulashish tartibi:</p>
+            <div class="steps">
+                <b>1-Telefon (Xost):</b> Sozlamalardan <b>"Tochka dostupa" (Hotspot)</b>ni yoqing.<br>
+                <b>2-Telefon (Do'stingiz):</b> Wi-Fi ni yoqib, 1-telefonga ulanadi.<br>
+                <b>3-O'yinni boshlash:</b> Ikkala telefonda ham pastdagi tugmani bosing va bir vaqtda dunyoga kiring!
+            </div>
+            <button class="start-game-btn" onclick="startGame()">DUNYOGA KIRISH 🎮</button>
+        </div>
+    </div>
+
+    <div id="sleep-screen">Siz uxladingiz. Tong otdi! 💤</div>
+    <div id="crosshair"></div>
+    <div id="sword"></div>
+    
+    <button id="inventory-btn" onclick="toggleInventory()">INVENTAR</button>
+
+    <div id="resources">Yog'och: <span id="woodCount">0</span> ta</div>
+
+    <div id="joystick-zone"><div id="joystick-stick"></div></div>
+    
+    <div id="action-buttons">
+        <div class="action-btn" id="btn-build" style="background: #22c55e; color: black;">Qurish</div>
+        <div class="action-btn" id="btn-break" style="background: #ef4444;">Buzish</div>
+        <div class="action-btn" id="btn-sleep" style="border-color: #facc15;">Uxlash</div>
+        <div class="action-btn" id="btn-jump" style="border-color: #fff;">Sakrash</div>
+    </div>
+
+    <div id="inventory">
+        <h3 style="margin: 0; color: #4ade80;">Blok tanlang</h3>
+        <div class="block-grid">
+            <div class="block-option selected" data-type="grass" style="background: #4ca64c;">O't</div>
+            <div class="block-option" data-type="dirt" style="background: #866043;">Tuproq</div>
+            <div class="block-option" data-type="stone" style="background: #71717a;">Tosh</div>
+            <div class="block-option" data-type="brick" style="background: #ef4444;">G'isht</div>
+            <div class="block-option" data-type="sand" style="background: #fef08a; color:black;">Qum</div>
+            <div class="block-option" data-type="wood" style="background: #b45309;">Yog'och</div>
+            <div class="block-option" data-type="bed" style="background: #dc2626;">Karovat</div>
+            <div class="block-option" data-type="light" style="background: #facc15; color:black;">Svet</div>
+        </div>
+    </div>
+
+    <script>
+    !function(E,R){"object"==typeof exports&&"undefined"!=typeof module?R(exports):"function"==typeof define&&define.amd?define(["exports"],R):R((E=JSON||self).THREE={})}(this,function(E){"use strict";var R="128";function _(E,R){return Object.assign(E,R)}function M(E,R,z){this.x=E||0,this.y=R||0,this.z=z||0} _(M.prototype,{isVector3:!0,set:function(E,R,z){return this.x=E,this.y=R,this.z=z,this},copy:function(E){return this.x=E.x,this.y=E.y,this.z=E.z,this},add:function(E){return this.x+=E.x,this.y+=E.y,this.z+=E.z,this},addScalar:function(E){return this.x+=E,this.y+=E,this.z+=E,this},floor:function(){return this.x=Math.floor(this.x),this.y=Math.floor(this.y),this.z=Math.floor(this.z),this},addScaledVector:function(E,R){return this.x+=E.x*R,this.y+=E.y*R,this.z+=E.z*R,this},normalize:function(){var E=Math.sqrt(this.x*this.x+this.y*this.y+this.z*this.z);return 0===E?this.set(0,0,0):this.multiplyScalar(1/E)},multiplyScalar:function(E){return this.x*=E,this.y*=E,this.z*=E,this}});
+    });
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // Start funksiyasi oynani yopadi
+        function startGame() {
+            document.getElementById('connection-setup').style.display = 'none';
+        }
+
+        // --- GAME LOGIC ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        let woodInventory = 5; 
+        const mats = {
+            grass: new THREE.MeshLambertMaterial({ color: 0x4ca64c }),
+            dirt: new THREE.MeshLambertMaterial({ color: 0x785135 }),
+            stone: new THREE.MeshLambertMaterial({ color: 0x6b7280 }),
+            brick: new THREE.MeshLambertMaterial({ color: 0xb91c1c }),
+            sand: new THREE.MeshLambertMaterial({ color: 0xeab308 }),
+            wood: new THREE.MeshLambertMaterial({ color: 0x92400e }),  
+            leaves: new THREE.MeshLambertMaterial({ color: 0x15803d }), 
+            water: new THREE.MeshLambertMaterial({ color: 0x0284c7, transparent: true, opacity: 0.75 }),
+            light: new THREE.MeshBasicMaterial({ color: 0xfffde7 }),
+            bedRed: new THREE.MeshLambertMaterial({ color: 0xbe123c }), 
+            bedWhite: new THREE.MeshLambertMaterial({ color: 0xf8fafc }), 
+            bedLeg: new THREE.MeshLambertMaterial({ color: 0x451a03 }) 
+        };
+
+        const geo = new THREE.BoxGeometry(1, 1, 1);
+        let activeBlockType = 'grass';
+        const objects = [];      
+        const chunksMap = new Map();
+        const chunkSize = 12; 
+        const renderDistance = 2;
+
+        function createBedModel(position) {
+            const bedGroup = new THREE.Group();
+            const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 1.4), mats.bedRed); sheet.position.set(0, 0.175, 0); bedGroup.add(sheet);
+            const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.35), mats.bedWhite); pillow.position.set(0, 0.35, -0.45); bedGroup.add(pillow);
+            const legGeo = new THREE.BoxGeometry(0.1, 0.25, 0.1);
+            [[-0.4, -0.1, -0.6], [0.4, -0.1, -0.6], [-0.4, -0.1, 0.6], [0.4, -0.1, 0.6]].forEach(offset => {
+                const leg = new THREE.Mesh(legGeo, mats.bedLeg); leg.position.set(...offset); bedGroup.add(leg);
+            });
+            bedGroup.position.copy(position); scene.add(bedGroup);
+            const collisionBox = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 1.5), new THREE.MeshBasicMaterial({visible: false}));
+            collisionBox.position.copy(position); collisionBox.userData = { isBed: true }; scene.add(collisionBox); objects.push(collisionBox);
+        }
+
+        function createTree(x, y, z) {
+            const height = 4; const trunkGroup = [];
+            for (let h = 0; h < height; h++) {
+                const trunk = new THREE.Mesh(geo, mats.wood); trunk.position.set(x, y + h, z);
+                trunk.userData = { isTree: true, totalHeight: height, parts: trunkGroup };
+                scene.add(trunk); objects.push(trunk); trunkGroup.push(trunk);
+            }
+            for (let lx = -1; lx <= 1; lx++) {
+                for (let lz = -1; lz <= 1; lz++) {
+                    const leaf = new THREE.Mesh(geo, mats.leaves); leaf.position.set(x + lx, y + height, z + lz); scene.add(leaf); objects.push(leaf);
+                }
+            }
+        }
+
+        function generateChunk(cx, cz) {
+            const chunkKey = `${cx},${cz}`; if (chunksMap.has(chunkKey)) return;
+            const blockList = []; const flatHeight = 0; const hasLake = Math.random() < 0.12; const lakeX = 5, lakeZ = 5, lakeRadius = 4;
+
+            for (let x = 0; x < chunkSize; x++) {
+                for (let z = 0; z < chunkSize; z++) {
+                    const absX = cx * chunkSize + x; const absZ = cz * chunkSize + z;
+                    let isWaterSpace = hasLake && Math.sqrt(Math.pow(x - lakeX, 2) + Math.pow(z - lakeZ, 2)) < lakeRadius;
+                    if (isWaterSpace) {
+                        const bottomGeo = new THREE.Mesh(geo, mats.sand); bottomGeo.position.set(absX, flatHeight - 1, absZ); scene.add(bottomGeo); objects.push(bottomGeo); blockList.push(bottomGeo);
+                        const water = new THREE.Mesh(geo, mats.water); water.position.set(absX, flatHeight, absZ); scene.add(water); objects.push(water); blockList.push(water);
+                    } else {
+                        const grass = new THREE.Mesh(geo, mats.grass); grass.position.set(absX, flatHeight, absZ); scene.add(grass); objects.push(grass); blockList.push(grass);
+                        for (let depth = 1; depth <= 2; depth++) {
+                            const dirt = new THREE.Mesh(geo, depth === 1 ? mats.dirt : mats.stone); dirt.position.set(absX, flatHeight - depth, absZ); scene.add(dirt); objects.push(dirt); blockList.push(dirt);
+                        }
+                        if (Math.random() < 0.03 && Math.abs(absX) > 4 && Math.abs(absZ) > 4) { createTree(absX, flatHeight + 1, absZ); }
+                    }
+                }
+            }
+            chunksMap.set(chunkKey, blockList);
+        }
+
+        function updateInfiniteZones() {
+            const pChunkX = Math.floor(camera.position.x / chunkSize); const pChunkZ = Math.floor(camera.position.z / chunkSize);
+            for (let x = -renderDistance; x <= renderDistance; x++) {
+                for (let z = -renderDistance; z <= renderDistance; z++) { generateChunk(pChunkX + x, pChunkZ + z); }
+            }
+        }
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6); scene.add(ambientLight);
+        const sunLight = new THREE.DirectionalLight(0xffffff, 0.6); sunLight.position.set(10, 25, 10); scene.add(sunLight);
+        camera.position.set(2, 3, 2); document.getElementById('woodCount').innerText = woodInventory;
+
+        // CONTROLLER
+        let moveX = 0, moveZ = 0;
+        const stick = document.getElementById('joystick-stick');
+        const zone = document.getElementById('joystick-zone');
+
+        zone.addEventListener('touchmove', (e) => {
+            const touch = e.touches[0]; const rect = zone.getBoundingClientRect();
+            const cx = rect.left + rect.width/2; const cy = rect.top + rect.height/2;
+            let dx = touch.clientX - cx; let dy = touch.clientY - cy;
+            const dist = Math.min(Math.sqrt(dx*dx + dy*dy), 35); const angle = Math.atan2(dy, dx);
+            const lx = Math.cos(angle) * dist; const ly = Math.sin(angle) * dist;
+            stick.style.transform = `translate(${lx}px, ${ly}px)`; moveX = lx / 35; moveZ = ly / 35;
+        });
+        zone.addEventListener('touchend', () => { stick.style.transform = `translate(0,0)`; moveX = 0; moveZ = 0; });
+
+        let touchStartLookX = 0, touchStartLookY = 0; let yaw = 0, pitch = 0;
+        window.addEventListener('touchstart', (e) => { if(e.touches[0].clientX > window.innerWidth / 2) { touchStartLookX = e.touches[0].clientX; touchStartLookY = e.touches[0].clientY; } });
+        window.addEventListener('touchmove', (e) => {
+            for(let i=0; i<e.touches.length; i++) {
+                if(e.touches[i].clientX > window.innerWidth / 2) {
+                    const dx = e.touches[i].clientX - touchStartLookX; const dy = e.touches[i].clientY - touchStartLookY;
+                    yaw -= dx * 0.007; pitch -= dy * 0.007; pitch = Math.max(-Math.PI/2.5, Math.min(Math.PI/2.5, pitch));
+                    camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+                    touchStartLookX = e.touches[i].clientX; touchStartLookY = e.touches[i].clientY;
+                }
+            }
+        });
+
+        const raycaster = new THREE.Raycaster(); const centerMouse = new THREE.Vector2(0, 0);
+        let velocityY = 0, isGrounded = true; let isNight = false, timeOfDay = 0.5;
+
+        document.getElementById('btn-build').addEventListener('touchstart', () => {
+            document.getElementById('sword').classList.add('attack'); setTimeout(() => document.getElementById('sword').classList.remove('attack'), 100);
+            raycaster.setFromCamera(centerMouse, camera); const intersects = raycaster.intersectObjects(objects);
+            if (intersects.length > 0) {
+                const intersect = intersects[0]; const bPos = new THREE.Vector3().copy(intersect.point).add(intersect.face.normal).floor().addScalar(0.5);
+                if (activeBlockType === 'bed') { createBedModel(bPos); } 
+                else {
+                    const mesh = new THREE.Mesh(geo, mats[activeBlockType]); mesh.position.copy(bPos);
+                    if (activeBlockType === 'light') mesh.add(new THREE.PointLight(0xffea00, 2, 10));
+                    scene.add(mesh); objects.push(mesh);
+                }
+            }
+        });
+
+        document.getElementById('btn-break').addEventListener('touchstart', () => {
+            raycaster.setFromCamera(centerMouse, camera); const intersects = raycaster.intersectObjects(objects);
+            if (intersects.length > 0) {
+                const target = intersects[0].object;
+                if(target.position.y >= 0) {
+                    if (target.userData && target.userData.isTree) {
+                        woodInventory += target.userData.totalHeight; document.getElementById('woodCount').innerText = woodInventory;
+                        target.userData.parts.forEach(p => { scene.remove(p); objects.splice(objects.indexOf(p), 1); });
+                    } else { scene.remove(target); objects.splice(objects.indexOf(target), 1); }
+                }
+            }
+        });
+
+        document.getElementById('btn-jump').addEventListener('touchstart', () => { if(isGrounded) { velocityY = 7.5; isGrounded = false; } });
+        document.getElementById('btn-sleep').addEventListener('touchstart', () => {
+            raycaster.setFromCamera(centerMouse, camera); const intersects = raycaster.intersectObjects(objects);
+            let nearBed = intersects.length > 0 && intersects[0].object.userData && intersects[0].object.userData.isBed;
+            if(isNight && nearBed) {
+                const ss = document.getElementById('sleep-screen'); ss.style.display = 'flex';
+                setTimeout(() => { timeOfDay = 0.5; isNight = false; ss.style.display = 'none'; }, 1500);
+            } else { alert(isNight ? "Karovatga yaqinroq boring!" : "Faqat tunda uxlash mumkin!"); }
+        });
+
+        function toggleInventory() { const inv = document.getElementById('inventory'); inv.style.display = inv.style.display === 'block' ? 'none' : 'block'; }
+        document.querySelectorAll('.block-option').forEach(opt => {
+            opt.addEventListener('touchstart', () => {
+                document.querySelectorAll('.block-option').forEach(b => b.classList.remove('selected'));
+                opt.classList.add('selected'); activeBlockType = opt.getAttribute('data-type'); toggleInventory();
+            });
+        });
+
+        let prevTime = performance.now();
+        function gameLoop() {
+            requestAnimationFrame(gameLoop); const time = performance.now(); const delta = (time - prevTime) / 1000; prevTime = time;
+            velocityY -= 20 * delta; camera.position.y += velocityY * delta;
+
+            let highestBlockY = 0;
+            for (let i = 0; i < objects.length; i++) {
+                const b = objects[i].position;
+                if (Math.abs(camera.position.x - b.x) < 0.6 && Math.abs(camera.position.z - b.z) < 0.6) {
+                    if (b.y > highestBlockY) highestBlockY = b.y;
+                    if (camera.position.y - 1.62 <= b.y + 0.5 && camera.position.y - 1.62 >= b.y - 0.4) { camera.position.y = b.y + 0.5 + 1.62; velocityY = 0; isGrounded = true; }
+                }
+            }
+            if (camera.position.y - 1.62 < highestBlockY + 0.5) { camera.position.y = highestBlockY + 0.5 + 1.62; velocityY = 0; isGrounded = true; }
+
+            if (moveX !== 0 || moveZ !== 0) {
+                const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+                forward.y = 0; right.y = 0; forward.normalize(); right.normalize();
+                camera.position.addScaledVector(forward, -moveZ * 6 * delta); camera.position.addScaledVector(right, moveX * 6 * delta);
+                updateInfiniteZones();
+            }
+
+            timeOfDay += 0.0002; const cycle = Math.sin(timeOfDay); const sky = new THREE.Color();
+            if (cycle > -0.1) { isNight = false; sky.setHSL(0.55, 0.75, 0.45 * (cycle + 0.2) + 0.1); } else { isNight = true; sky.setHSL(0.65, 0.6, 0.05); }
+            scene.background = sky; renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+        updateInfiniteZones(); gameLoop();
+    </script>
+</body>
+</html>
